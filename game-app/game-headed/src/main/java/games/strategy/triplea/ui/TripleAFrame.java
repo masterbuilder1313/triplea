@@ -184,6 +184,10 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
   private final ImageScrollerSmallView smallView;
 
   private final ActionButtonsPanel actionButtonsPanel;
+
+  @Getter
+  private final CombatMovePurchasePlan combatMovePurchasePlan = new CombatMovePurchasePlan();
+
   private final JPanel gameMainPanel = new JPanel();
   private final JPanel rightHandSidePanel = new JPanel();
   private final JTabbedPane tabsPanel = new JTabbedPane();

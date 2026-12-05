@@ -160,6 +160,7 @@ public final class GameParser {
     parseAlliances(game);
 
     Optional.ofNullable(game.getPropertyList()).ifPresent(this::parseProperties);
+    addEngineGameOptions();
 
     parseTerritories(game.getMap().getTerritories());
     parseConnections(game.getMap().getConnections());
@@ -549,6 +550,23 @@ public final class GameParser {
                     .addPlayerProperty(
                         new NumberProperty(
                             Constants.getPropertyNamePuIncomeBonusFor(playerId), null, 999, 0, 0)));
+  }
+
+  /**
+   * Adds game options that the engine offers for every map, unless the map already defines a
+   * property with the same name.
+   */
+  private void addEngineGameOptions() {
+    final GameProperties properties = data.getProperties();
+    if (properties.get(Constants.BUY_UNITS_DURING_COMBAT_MOVE) == null) {
+      properties.addEditableProperty(
+          new BooleanProperty(
+              Constants.BUY_UNITS_DURING_COMBAT_MOVE,
+              "Buy units while making combat moves (Buy Units button or Ctrl+U), "
+                  + "instead of in a purchase phase before combat move. "
+                  + "The purchase is made when combat move is done.",
+              false));
+    }
   }
 
   private void parseOffset(final GamePlay.Offset offset) {

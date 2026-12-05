@@ -35,6 +35,7 @@ import games.strategy.triplea.delegate.remote.IUserActionDelegate;
 import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.player.AbstractBasePlayer;
 import games.strategy.triplea.settings.ClientSetting;
+import games.strategy.triplea.ui.CombatMovePurchasePlan;
 import games.strategy.triplea.ui.PlaceData;
 import games.strategy.triplea.ui.TripleAFrame;
 import java.awt.event.ActionListener;
@@ -460,6 +461,9 @@ public class TripleAPlayer extends AbstractBasePlayer {
     if (isOnlyRepairIfDisabled) {
       return;
     }
+    if (!bid && !keepCurrentPurchase && buyPlanFromCombatMove(gamePlayer)) {
+      return;
+    }
     final IntegerMap<ProductionRule> prod = ui.getProduction(gamePlayer, bid, keepCurrentPurchase);
     if (prod == null) {
       return;
@@ -482,6 +486,30 @@ public class TripleAPlayer extends AbstractBasePlayer {
       // don't give up, keep going
       purchase(bid, true);
     }
+  }
+
+  /**
+   * With the "Buy Units During Combat Move" game option on, buys the units the player planned while
+   * making combat moves, without showing the purchase screen again.
+   *
+   * @return true if the purchase step is finished; false if the purchase screen should be shown
+   *     because nothing was planned.
+   */
+  private boolean buyPlanFromCombatMove(final GamePlayer gamePlayer) {
+    final Optional<IntegerMap<ProductionRule>> plan =
+        ui.getCombatMovePurchasePlan().takeForPurchaseStep(getGameData(), gamePlayer);
+    if (plan.isEmpty()) {
+      return false;
+    }
+    final IPurchaseDelegate purchaseDel = (IPurchaseDelegate) getPlayerBridge().getRemoteDelegate();
+    final String error = purchaseDel.purchase(plan.get());
+    if (error != null) {
+      // Show the purchase screen with the plan filled in, so the player can fix it.
+      CombatMovePurchasePlan.setPendingOfCurrentStep(getGameData(), plan.get());
+      ui.notifyErrorOffEdt(error);
+      purchase(false, true);
+    }
+    return true;
   }
 
   @Override

@@ -203,6 +203,7 @@ public interface Constants {
       "Enter Territories With Higher Movement Costs Then Remaining Moves";
   String UNITS_CAN_LOAD_IN_HOSTILE_SEA_ZONES = "Units Can Load In Hostile Sea Zones";
   String USE_TRIGGERS = "Use Triggers";
+  String BUY_UNITS_DURING_COMBAT_MOVE = "Buy Units During Combat Move";
   String USE_POLITICS = "Use Politics";
   String USE_FUEL_COST = "Use Fuel Cost";
   String USE_SHIPYARDS = "Use Shipyards";

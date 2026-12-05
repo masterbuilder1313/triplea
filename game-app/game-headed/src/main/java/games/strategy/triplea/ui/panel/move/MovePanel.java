@@ -6,12 +6,15 @@ import com.google.common.collect.ImmutableList;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
+import games.strategy.engine.data.ProductionRule;
 import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.delegate.AbstractMoveDelegate.MoveType;
+import games.strategy.triplea.delegate.CombatMovePurchase;
 import games.strategy.triplea.delegate.EditDelegate;
 import games.strategy.triplea.delegate.GameStepPropertiesHelper;
 import games.strategy.triplea.delegate.Matches;
@@ -20,6 +23,7 @@ import games.strategy.triplea.delegate.UnitComparator;
 import games.strategy.triplea.delegate.battle.ScrambleLogic;
 import games.strategy.triplea.delegate.data.MustMoveWithDetails;
 import games.strategy.triplea.delegate.move.validation.MoveValidator;
+import games.strategy.triplea.formatter.MyFormatter;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.AbstractMovePanel;
 import games.strategy.triplea.ui.DefaultMapSelectionListener;
@@ -35,6 +39,7 @@ import games.strategy.triplea.ui.unit.scroller.UnitScroller;
 import games.strategy.triplea.util.TransportUtils;
 import games.strategy.triplea.util.UnitCategory;
 import games.strategy.triplea.util.UnitSeparator;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Image;
 import java.awt.Point;
@@ -60,8 +65,10 @@ import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -72,7 +79,9 @@ import org.triplea.java.PredicateBuilder;
 import org.triplea.java.collections.CollectionUtils;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.swing.CollapsiblePanel;
+import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JLabelBuilder;
+import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.swing.key.binding.KeyCode;
 import org.triplea.swing.key.binding.SwingKeyBinding;
@@ -111,6 +120,15 @@ public class MovePanel extends AbstractMovePanel {
   private @Nullable Route routeCached = null;
   private String displayText = "Combat Move";
   @Setter private MoveType moveType = MoveType.DEFAULT;
+  private final TripleAFrame frame;
+  private final JButton buyUnitsButton =
+      new JButtonBuilder()
+          .title("Buy Units... (Ctrl+U)")
+          .toolTip("Plan the units to buy this turn. They are bought when combat move is done.")
+          .actionListener(this::buyUnits)
+          .build();
+  private final JLabel plannedPurchaseLabel = new JLabel();
+  private final SimpleUnitPanel plannedPurchaseUnits;
   private final UnitScroller unitScroller;
 
   @Getter(onMethod_ = @Override)
@@ -1022,6 +1040,8 @@ public class MovePanel extends AbstractMovePanel {
 
   public MovePanel(final TripleAFrame frame) {
     super(frame);
+    this.frame = frame;
+    plannedPurchaseUnits = new SimpleUnitPanel(frame.getUiContext());
 
     undoableMovesPanel = new UndoableMovesPanel(this);
     mouseCurrentTerritory = null;
@@ -1544,6 +1564,75 @@ public class MovePanel extends AbstractMovePanel {
   }
 
   @Override
+  protected List<Component> getAdditionalButtons() {
+    if (!isBuyUnitsAvailable()) {
+      return List.of();
+    }
+    refreshPlannedPurchase();
+    return List.of(
+        SwingComponents.leftBox(buyUnitsButton),
+        SwingComponents.leftBox(plannedPurchaseLabel),
+        SwingComponents.leftBox(plannedPurchaseUnits));
+  }
+
+  /**
+   * Whether the player can plan a purchase now: during their combat move, with the "Buy Units
+   * During Combat Move" game option on.
+   */
+  private boolean isBuyUnitsAvailable() {
+    final GamePlayer player = getCurrentPlayer();
+    return player != null
+        && !nonCombat
+        && moveType == MoveType.DEFAULT
+        && CombatMovePurchase.findPurchaseDelegateForCurrentCombatMove(getData(), player)
+            .isPresent();
+  }
+
+  private void buyUnits() {
+    if (!getListening() || !isBuyUnitsAvailable()) {
+      return;
+    }
+    frame
+        .getCombatMovePurchasePlan()
+        .editDuringCombatMove(frame, getData(), getCurrentPlayer(), frame.getUiContext());
+    refreshPlannedPurchase();
+    refresh.run();
+  }
+
+  private void refreshPlannedPurchase() {
+    final GamePlayer player = getCurrentPlayer();
+    final IntegerMap<ProductionRule> plan =
+        frame.getCombatMovePurchasePlan().getForCombatMove(getData(), player);
+    final int unitCount =
+        plan.keySet().stream()
+            .mapToInt(rule -> plan.getInt(rule) * rule.getResults().totalValues())
+            .sum();
+    final int cost =
+        plan.keySet().stream().mapToInt(rule -> plan.getInt(rule) * puCost(rule)).sum();
+    final int pus;
+    try (GameData.Unlocker ignored = getData().acquireReadLock()) {
+      pus = player.getResources().getQuantity(Constants.PUS);
+    }
+    plannedPurchaseLabel.setText(
+        unitCount == 0
+            ? "No units planned to buy (" + pus + " PUs)"
+            : "Buying "
+                + unitCount
+                + MyFormatter.pluralize(" unit", unitCount)
+                + ", "
+                + (pus - cost)
+                + " PUs left after purchase:");
+    plannedPurchaseUnits.setUnitsFromProductionRuleMap(plan, player);
+  }
+
+  private static int puCost(final ProductionRule rule) {
+    return rule.getCosts().entrySet().stream()
+        .filter(entry -> entry.getKey().getName().equals(Constants.PUS))
+        .mapToInt(Map.Entry::getValue)
+        .sum();
+  }
+
+  @Override
   public final void display(final GamePlayer gamePlayer) {
     super.display(gamePlayer, displayText);
     SwingUtilities.invokeLater(() -> unitScrollerPanel.setVisible(true));
@@ -1570,6 +1659,8 @@ public class MovePanel extends AbstractMovePanel {
         frame,
         KeyCode.U,
         unitScrollerAction(() -> undoableMovesPanel.undoMoves(getMap().getHighlightedUnits())));
+    SwingKeyBinding.addKeyBindingWithMetaAndCtrlMasks(
+        frame, KeyCode.U, unitScrollerAction(this::buyUnits));
   }
 
   /**

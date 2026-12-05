@@ -285,6 +285,10 @@ public final class Properties implements Constants {
     return properties.get(USE_TRIGGERS, false);
   }
 
+  public static boolean getBuyUnitsDuringCombatMove(final GameProperties properties) {
+    return properties.get(BUY_UNITS_DURING_COMBAT_MOVE, false);
+  }
+
   public static boolean getAlwaysOnAa(final GameProperties properties) {
     return properties.get(ALWAYS_ON_AA_PROPERTY, false);
   }
