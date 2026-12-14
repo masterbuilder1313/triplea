@@ -221,9 +221,11 @@ public enum SettingsWindow {
   }
 
   private void saveSettings() {
-    final SaveFunction.SaveResult saveResult =
-        SaveFunction.saveSettings(getSelectedSelectionComponents(), ClientSetting::flush);
-    JOptionPane.showMessageDialog(dialog, saveResult.message, "Results", saveResult.dialogType);
+    SaveFunction.saveSettings(getSelectedSelectionComponents(), ClientSetting::flush)
+        .ifPresent(
+            failures ->
+                JOptionPane.showMessageDialog(
+                    dialog, failures, "Settings Not Saved", JOptionPane.WARNING_MESSAGE));
   }
 
   private void resetSettings() {

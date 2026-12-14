@@ -13,7 +13,6 @@ import com.google.common.util.concurrent.Runnables;
 import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.JComponent;
-import javax.swing.JOptionPane;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,17 +28,13 @@ final class SaveFunctionTest {
     @Mock private GameSetting<String> mockSetting;
 
     @Test
-    void messageOnValidIsInformation() {
+    void noMessageWhenAllValid() {
       givenValidationResults(true, true);
 
-      final SaveFunction.SaveResult result =
-          SaveFunction.saveSettings(
-              List.of(mockSelectionComponent, mockSelectionComponent2), Runnables.doNothing());
-
-      assertThat(result.message).as("There will always be a message back to the user").isNotEmpty();
-      assertThat(result.dialogType)
-          .as("All valid, message type should informational")
-          .isEqualTo(JOptionPane.INFORMATION_MESSAGE);
+      assertThat(
+              SaveFunction.saveSettings(
+                  List.of(mockSelectionComponent, mockSelectionComponent2), Runnables.doNothing()))
+          .isEmpty();
     }
 
     private void givenValidationResults(final boolean first, final boolean second) {
@@ -78,29 +73,25 @@ final class SaveFunctionTest {
     }
 
     @Test
-    void messageOnNotValidResultIsWarning() {
+    void messageWhenNotValid() {
       givenValidationResults(false, false);
 
-      final SaveFunction.SaveResult result =
-          SaveFunction.saveSettings(
-              List.of(mockSelectionComponent, mockSelectionComponent2), Runnables.doNothing());
-
-      assertThat(result.message).isNotEmpty();
-      assertThat(result.dialogType).isEqualTo(JOptionPane.WARNING_MESSAGE);
+      assertThat(
+              SaveFunction.saveSettings(
+                  List.of(mockSelectionComponent, mockSelectionComponent2), Runnables.doNothing()))
+          .hasValueSatisfying(
+              message -> assertThat(message).contains("first failed", "second failed"));
     }
 
     @Test
-    void messageOnMixedResultIsWarning() {
+    void messageListsOnlyFailuresWhenMixed() {
       givenValidationResults(true, false);
 
-      final SaveFunction.SaveResult result =
-          SaveFunction.saveSettings(
-              List.of(mockSelectionComponent, mockSelectionComponent2), Runnables.doNothing());
-
-      assertThat(result.message).isNotEmpty();
-      assertThat(result.dialogType)
-          .as("At least one value was not updated, should be warning message type")
-          .isEqualTo(JOptionPane.WARNING_MESSAGE);
+      assertThat(
+              SaveFunction.saveSettings(
+                  List.of(mockSelectionComponent, mockSelectionComponent2), Runnables.doNothing()))
+          .hasValueSatisfying(
+              message -> assertThat(message).contains("second failed").doesNotContain("first"));
     }
 
     @Test

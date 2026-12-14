@@ -3,27 +3,27 @@ package games.strategy.triplea.settings;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.triplea.settings.SelectionComponent.SaveContext.ValueSensitivity;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.annotation.Nullable;
 import javax.swing.JComponent;
-import javax.swing.JOptionPane;
-import lombok.AllArgsConstructor;
 
 /**
  * Executes a 'save' action.
  *
- * <p>Input: set of settings Output: SaveResult with message and dialog code, which can be used to
- * create a confirmation or a warning dialog. Side effects: value of each setting is read from UI,
- * validated, and valid values are persisted to system settings
+ * <p>Input: set of settings Output: a message describing any settings that could not be saved. Side
+ * effects: value of each setting is read from UI, validated, and valid values are persisted to
+ * system settings
  */
 final class SaveFunction {
   private SaveFunction() {}
 
-  /** Returns a result message after persisting settings. */
-  static SaveResult saveSettings(
+  /** Returns a message listing the settings that failed validation, if any. */
+  static Optional<String> saveSettings(
       final Iterable<? extends SelectionComponent<JComponent>> selectionComponents,
       final Runnable settingsFlushToDisk) {
-    final StringBuilder successMsg = new StringBuilder();
     final StringBuilder failMsg = new StringBuilder();
+    final AtomicBoolean anyUpdated = new AtomicBoolean(false);
 
     // save all the values, save stuff that is valid and that was updated
     selectionComponents.forEach(
@@ -52,52 +52,20 @@ final class SaveFunction {
                     final ValueSensitivity valueSensitivity) {
                   if (doesNewSettingValueDiffer(gameSetting, value)) {
                     gameSetting.setValue(value);
-                    successMsg.append(
-                        String.format(
-                            "%s was updated to %s\n",
-                            gameSetting,
-                            toDisplayString(
-                                value,
-                                gameSetting.getDefaultValue().orElse(null),
-                                valueSensitivity)));
+                    anyUpdated.set(true);
                   }
                 }
               };
           selectionComponent.save(context);
         });
 
-    final String success = successMsg.toString();
-    if (!success.isEmpty()) {
+    if (anyUpdated.get()) {
       settingsFlushToDisk.run();
     }
 
-    final String fail = failMsg.toString();
-
-    if (success.isEmpty() && fail.isEmpty()) {
-      return new SaveResult("No changes saved", JOptionPane.WARNING_MESSAGE);
-    }
-    if (!success.isEmpty() && !fail.isEmpty()) {
-      return new SaveResult(
-"""
-Some changes were not saved!:
-
-Saved:
-"""
-              + success
-              +
-"""
-
-
-Failed to save:
-"""
-              + fail,
-          JOptionPane.WARNING_MESSAGE);
-    }
-
-    if (success.isEmpty()) {
-      return new SaveResult(fail, JOptionPane.WARNING_MESSAGE);
-    }
-    return new SaveResult(success, JOptionPane.INFORMATION_MESSAGE);
+    return failMsg.isEmpty()
+        ? Optional.empty()
+        : Optional.of("Some changes were not saved:\n\n" + failMsg);
   }
 
   private static boolean doesNewSettingValueDiffer(
@@ -137,11 +105,5 @@ Failed to save:
 
   private static String mask(final int length) {
     return "*".repeat(length);
-  }
-
-  @AllArgsConstructor
-  static final class SaveResult {
-    final String message;
-    final int dialogType;
   }
 }
